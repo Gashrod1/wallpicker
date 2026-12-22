@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fonds d'écran
+Comment=Choisir un fond Wallpaper Engine
+Exec=@BIN@
+Icon=preferences-desktop-wallpaper
+Categories=Utility;

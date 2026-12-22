@@ -1,0 +1,46 @@
+#!/bin/bash
+# wallpaper-engine on | off | list | set ÉCRAN ID
+set -euo pipefail
+D=~/.config/wallpaper-engine; CONF=$D/screens.conf; THUMB=$D/thumb.png; SAVED=$D/shell-wallpaper.saved
+SHELL_CONF=~/.config/illogical-impulse/config.json
+WS=~/.local/share/Steam/steamapps/workshop/content/431960
+UNIT=wallpaper-engine; FPS=30
+# Chemin factice : son extension .mp4 rend le fond de Quickshell transparent
+FAKE=$D/wallpaper-engine.mp4
+
+mkdir -p "$D"; [[ -f "$CONF" ]] || echo '# écran=ID du fond (Workshop)' > "$CONF"
+
+# Ne concerne que les dots illogical-impulse (Quickshell) ; ignoré ailleurs.
+shell_bg() { # chemin miniature
+    [[ -f "$SHELL_CONF" ]] || return 0
+    local t; t=$(mktemp "$SHELL_CONF.XXXX")
+    jq --arg p "$1" --arg t "$2" '.background.wallpaperPath=$p | .background.thumbnailPath=$t' "$SHELL_CONF" > "$t" && mv "$t" "$SHELL_CONF"
+}
+stop() { systemctl --user stop $UNIT 2>/dev/null || true; systemctl --user reset-failed $UNIT 2>/dev/null || true; }
+on() {
+    local args=() s id cur
+    while IFS='=' read -r s id; do
+        [[ -z "$s" || "$s" == \#* ]] && continue
+        args+=(--scaling fill --screen-root "$s" --bg "$id")
+    done < "$CONF"
+    [[ ${#args[@]} -gt 0 ]] || { echo "aucun fond configuré : wallpaper-engine set ÉCRAN ID" >&2; exit 1; }
+    stop
+    systemd-run --user --quiet --collect --unit=$UNIT -p Restart=on-failure -p RestartSec=3 \
+        --setenv=WAYLAND_DISPLAY="$WAYLAND_DISPLAY" --setenv=XDG_SESSION_TYPE=wayland \
+        linux-wallpaperengine --silent --fps $FPS --layer background \
+        --screenshot "$THUMB" --screenshot-delay 60 "${args[@]}"
+    [[ -f "$SHELL_CONF" ]] || return 0
+    cur=$(jq -r .background.wallpaperPath "$SHELL_CONF")
+    [[ "$cur" == "$FAKE" ]] || echo "$cur" > "$SAVED"
+    shell_bg "$FAKE" "$THUMB"
+}
+off() { stop; [[ -f "$SAVED" ]] && shell_bg "$(cat "$SAVED")" "" || true; }
+case "${1:-}" in
+    on) on ;;
+    off) off ;;
+    list) for p in "$WS"/*/project.json; do printf '%s\t%s\t%s\n' "$(basename "$(dirname "$p")")" "$(jq -r '.type|ascii_downcase' "$p")" "$(jq -r .title "$p")"; done; echo; cat "$CONF" ;;
+    set) [[ $# == 3 && -d "$WS/$3" ]] || { echo "usage : wallpaper-engine set ÉCRAN ID (voir list)"; exit 1; }
+         hyprctl monitors all -j | jq -e --arg m "$2" 'any(.[]; .name==$m)' >/dev/null || { echo "Écran inconnu : $2. Écrans : $(hyprctl monitors all -j | jq -r '[.[].name]|join(", ")')"; exit 1; }
+         sed -i "/^$2=/d" "$CONF"; echo "$2=$3" >> "$CONF"; on ;;
+    *) echo "usage : wallpaper-engine on | off | list | set ÉCRAN ID"; exit 1 ;;
+esac
