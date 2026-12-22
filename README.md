@@ -119,6 +119,10 @@ rm -r ~/.local/lib/wallpicker ~/.config/wallpaper-engine
 
 Retire aussi les lignes ajoutées à ta configuration Hyprland.
 
+## Licence
+
+[MIT](LICENSE), pour le code de ce dépôt uniquement.
+
 ---
 
 Projet non officiel, sans lien avec Wallpaper Engine ni Valve. `libsteam_api.so` appartient à Valve
